@@ -119,6 +119,7 @@ class PipelineResult:
     mode: str
     results: List[RetrievalResult]
     grounded: GroundedAnswer
+    trace: Dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialize full pipeline result to a JSON-compatible dictionary."""
@@ -127,6 +128,7 @@ class PipelineResult:
             "mode": self.mode,
             "results": [result.to_dict() for result in self.results],
             "grounded": self.grounded.to_dict(),
+            "trace": {k: round(v, 3) for k, v in self.trace.items()},
         }
 
 

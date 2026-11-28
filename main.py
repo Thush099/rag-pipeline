@@ -129,6 +129,11 @@ def format_report(output: PipelineResult) -> str:
         f"Groundedness Score: {output.grounded.groundedness_score:.4f} "
         f"({len(output.grounded.citations)} citations)"
     )
+    if output.trace:
+        lines.append(
+            "Trace: "
+            + " · ".join(f"{k} {v:.1f}ms" for k, v in output.trace.items())
+        )
     return "\n".join(lines)
 
 

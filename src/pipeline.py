@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Callable, Optional, Sequence
+import time
+from typing import Callable, Dict, Optional, Sequence
 
 from config import RAGPipelineConfig, RetrievalMode
 from src.models import (
@@ -52,6 +53,7 @@ class RAGPipeline:
         top_k: Optional[int] = None,
         mode: Optional[RetrievalMode] = None,
         rerank: Optional[bool] = None,
+        timings: Optional[Dict[str, float]] = None,
     ) -> list[RetrievalResult]:
         """Retrieve ranked passages using bm25, dense, or hybrid (RRF + optional re-rank)."""
         k = self.config.top_k if top_k is None else top_k
@@ -86,7 +88,10 @@ class RAGPipeline:
             )
 
         if should_rerank and candidates and self.cross_encoder_re_ranker is not None:
+            rerank_start = time.perf_counter()
             reranked = self.cross_encoder_re_ranker.re_rank(candidates, question)
+            if timings is not None:
+                timings["rerank_ms"] = (time.perf_counter() - rerank_start) * 1000.0
             if self.cross_encoder_re_ranker.scorer is None:
                 reranked = [item for item in reranked if item.score > 0.0]
             for final_rank, item in enumerate(reranked[:k], start=1):
@@ -104,20 +109,31 @@ class RAGPipeline:
     ) -> PipelineResult:
         """Run retrieval and citation-grounded answer extraction for a question."""
         active_mode = mode or self.config.mode
+        timings: Dict[str, float] = {}
+        start = time.perf_counter()
         results = self.retrieve(
             question=question,
             top_k=top_k,
             mode=active_mode,
             rerank=rerank,
+            timings=timings,
         )
+        timings.setdefault("rerank_ms", 0.0)
+        timings["retrieval_ms"] = (
+            (time.perf_counter() - start) * 1000.0 - timings["rerank_ms"]
+        )
+        ground_start = time.perf_counter()
         grounded = self.answer_grounder.ground(
             question=question,
             passages=results,
             max_sentences=self.config.max_citation_sentences,
         )
+        timings["ground_ms"] = (time.perf_counter() - ground_start) * 1000.0
+        timings["total_ms"] = (time.perf_counter() - start) * 1000.0
         return PipelineResult(
             question=question,
             mode=active_mode,
             results=results,
             grounded=grounded,
+            trace=timings,
         )

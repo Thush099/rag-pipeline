@@ -9,6 +9,7 @@ A modular, offline-ready hybrid Retrieval-Augmented Generation (RAG) pipeline co
 - **Reciprocal Rank Fusion (`ReciprocalRankFusion`)**: Scale-free rank merging (`sum(1 / (k + rank))`, default `k=60`) that boosts documents retrieved strongly by both sparse and dense branches while preserving per-retriever scores. Optional per-list weights must be finite and non-negative.
 - **Cross-Encoder Re-Ranking (`CrossEncoderReRanker`)**: Jointly scores `(query, passage)` candidates using query term coverage, IDF-weighted overlap, exact phrase alignment, bigram overlap, and minimum covering token span tightness—plus optional custom cross-encoder callable support.
 - **Citation Grounding (`AnswerGrounder`)**: Extracts top supporting sentences with inline `[doc_id]` citations and computes a source-verification groundedness score in `[0.0, 1.0]`. The `min_sentence_score` threshold is validated as finite and within `[0.0, 1.0]`.
+- **Stage Trace**: Every run reports retrieval, re-rank, grounding, and total latencies (a console `Trace:` line and `trace` in JSON output), so time spent in each pipeline stage is visible without a profiler.
 - **Bundled Sample Corpus**: Includes `data/sample_corpus.jsonl` with 14 technical entries covering RAG architecture, BM25, dense retrieval, RRF, re-ranking, chunking, HNSW, grounding, and evaluation. Corpus document IDs must be unique because retrieval fusion and citations use IDs to identify sources.
 
 ## Architecture
@@ -42,7 +43,7 @@ Supported CLI options:
 - `--mode`: Retrieval strategy (`hybrid`, `bm25`, or `dense`; default: `hybrid`)
 - `--top-k` / `--top_k`: Number of top passages to return (default: `5`; must be a non-negative integer — booleans, floats, and strings are rejected at every public `top_k` boundary)
 - `--no-rerank`: Disable `CrossEncoderReRanker`
-- `--json`: Print structured JSON output
+- `--json`: Print structured JSON output (includes a per-stage `trace` of retrieval, re-rank, and grounding latencies in ms)
 - `--min-groundedness FLOAT`: Exit non-zero when the answer's groundedness score is below `FLOAT`, so the pipeline can gate a CI job (e.g. `python main.py --min-groundedness 0.6`). The value must be finite and in `[0, 1]`; invalid values are rejected rather than silently disabling the gate.
 
 ### Sample CLI Output
