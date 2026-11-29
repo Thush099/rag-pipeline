@@ -168,6 +168,15 @@ def test_edge_cases_empty_query_empty_corpus_zero_topk() -> None:
     assert no_match_out.grounded.groundedness_score == 0.0
 
 
+def test_load_corpus_malformed_json_reports_descriptive_error(tmp_path) -> None:
+    import pytest
+
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not valid json")
+    with pytest.raises(ValueError, match="Malformed JSON in corpus"):
+        load_corpus(bad)
+
+
 def test_cli_smoke_run_and_json_output(capsys: pytest.CaptureFixture[str]) -> None:
     exit_code = cli_main([
         "--corpus",

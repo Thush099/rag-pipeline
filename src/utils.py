@@ -225,7 +225,10 @@ def load_corpus(path: Union[str, Path]) -> List[Document]:
         return []
 
     if corpus_path.suffix.lower() == ".json":
-        payload = json.loads(raw_text)
+        try:
+            payload = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Malformed JSON in corpus {corpus_path}: {exc}") from exc
         records = payload.get("documents", payload) if isinstance(payload, dict) else payload
         if not isinstance(records, list):
             raise ValueError(f"Expected a JSON list of documents in {corpus_path}")
