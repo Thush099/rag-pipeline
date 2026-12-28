@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 dependencies = ["numpy>=1.26.0,<3.0.0", "scikit-learn>=1.4.0,<2.0.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0.0", "pytest-cov>=5.0", "ruff>=0.8.0", "mypy>=1.13.0", "bandit>=1.7.10"]
+dev = ["pytest>=8.0.0", "pytest-cov>=5.0", "ruff>=0.8.0", "mypy>=2.5.0", "bandit>=1.7.10"]
 
 [tool.setuptools]
 py-modules = ["config", "main"]
