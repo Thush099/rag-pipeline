@@ -1,6 +1,7 @@
 """Unit tests for ReciprocalRankFusion and CrossEncoderReRanker."""
 
 import math
+
 import pytest
 
 from src.models import CrossEncoderReRanker, ReciprocalRankFusion
@@ -9,12 +10,44 @@ from src.utils import RetrievalResult
 
 def test_rrf_boosts_dual_retrieved_document_above_single_list_top_hit() -> None:
     bm25_list = [
-        RetrievalResult(doc_id="only-bm25", title="A", text="alpha", score=8.0, rank=1, source="bm25", bm25_score=8.0),
-        RetrievalResult(doc_id="dual-doc", title="B", text="beta", score=6.0, rank=2, source="bm25", bm25_score=6.0),
+        RetrievalResult(
+            doc_id="only-bm25",
+            title="A",
+            text="alpha",
+            score=8.0,
+            rank=1,
+            source="bm25",
+            bm25_score=8.0,
+        ),
+        RetrievalResult(
+            doc_id="dual-doc",
+            title="B",
+            text="beta",
+            score=6.0,
+            rank=2,
+            source="bm25",
+            bm25_score=6.0,
+        ),
     ]
     dense_list = [
-        RetrievalResult(doc_id="only-dense", title="C", text="gamma", score=0.95, rank=1, source="dense", dense_score=0.95),
-        RetrievalResult(doc_id="dual-doc", title="B", text="beta", score=0.80, rank=2, source="dense", dense_score=0.80),
+        RetrievalResult(
+            doc_id="only-dense",
+            title="C",
+            text="gamma",
+            score=0.95,
+            rank=1,
+            source="dense",
+            dense_score=0.95,
+        ),
+        RetrievalResult(
+            doc_id="dual-doc",
+            title="B",
+            text="beta",
+            score=0.80,
+            rank=2,
+            source="dense",
+            dense_score=0.80,
+        ),
     ]
 
     rrf = ReciprocalRankFusion(k=60)
@@ -31,7 +64,11 @@ def test_rrf_boosts_dual_retrieved_document_above_single_list_top_hit() -> None:
 
 def test_cross_encoder_reranker_rewards_phrase_proximity_and_coverage() -> None:
     corpus = [
-        {"id": "exact", "title": "Exact", "text": "Reciprocal Rank Fusion merges ranked lists in hybrid RAG."},
+        {
+            "id": "exact",
+            "title": "Exact",
+            "text": "Reciprocal Rank Fusion merges ranked lists in hybrid RAG.",
+        },
         {
             "id": "scattered",
             "title": "Scattered",
@@ -44,8 +81,12 @@ def test_cross_encoder_reranker_rewards_phrase_proximity_and_coverage() -> None:
     ]
     reranker = CrossEncoderReRanker(corpus)
     candidates = [
-        RetrievalResult(doc_id="scattered", title="Scattered", text=corpus[1]["text"], score=0.5, rank=1),
-        RetrievalResult(doc_id="partial", title="Partial", text=corpus[2]["text"], score=0.4, rank=2),
+        RetrievalResult(
+            doc_id="scattered", title="Scattered", text=corpus[1]["text"], score=0.5, rank=1
+        ),
+        RetrievalResult(
+            doc_id="partial", title="Partial", text=corpus[2]["text"], score=0.4, rank=2
+        ),
         RetrievalResult(doc_id="exact", title="Exact", text=corpus[0]["text"], score=0.3, rank=3),
     ]
 

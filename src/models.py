@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter
 import math
-from numbers import Integral
 import re
-from typing import Callable, Dict, List, Optional, Protocol, Sequence, Union, runtime_checkable
+from collections import Counter
+from collections.abc import Callable, Sequence
+from numbers import Integral
+from typing import Protocol, runtime_checkable
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -25,7 +26,8 @@ from src.utils import (
     tokenize,
 )
 
-def _validate_top_k(top_k: Optional[int], *, allow_none: bool = False) -> None:
+
+def _validate_top_k(top_k: int | None, *, allow_none: bool = False) -> None:
     """Reject booleans, floats, and strings so slicing cannot silently misread top_k."""
     if top_k is None and allow_none:
         return
@@ -54,21 +56,21 @@ class BM25Retriever:
         corpus: Sequence[DocumentInput],
         k1: float = 1.5,
         b: float = 0.75,
-        tokenizer: Optional[Callable[[str], List[str]]] = None,
+        tokenizer: Callable[[str], list[str]] | None = None,
     ) -> None:
         if not math.isfinite(k1) or k1 < 0:
             raise ValueError("BM25 parameter k1 must be finite and non-negative.")
         if not 0.0 <= b <= 1.0:
             raise ValueError("BM25 parameter b must lie in [0.0, 1.0].")
 
-        self.documents: List[Document] = normalize_corpus(corpus)
+        self.documents: list[Document] = normalize_corpus(corpus)
         self.k1 = k1
         self.b = b
         self.tokenizer = tokenizer or tokenize
 
         self.n_docs = len(self.documents)
-        self.term_freqs: List[Counter[str]] = []
-        self.doc_lengths: List[int] = []
+        self.term_freqs: list[Counter[str]] = []
+        self.doc_lengths: list[int] = []
         self.doc_freqs: Counter[str] = Counter()
 
         for doc in self.documents:
@@ -78,10 +80,8 @@ class BM25Retriever:
             self.doc_lengths.append(len(tokens))
             self.doc_freqs.update(tf.keys())
 
-        self.avgdl = (
-            sum(self.doc_lengths) / self.n_docs if self.n_docs > 0 else 0.0
-        )
-        self.idf_scores: Dict[str, float] = {
+        self.avgdl = sum(self.doc_lengths) / self.n_docs if self.n_docs > 0 else 0.0
+        self.idf_scores: dict[str, float] = {
             term: math.log(1.0 + (self.n_docs - df + 0.5) / (df + 0.5))
             for term, df in self.doc_freqs.items()
         }
@@ -116,14 +116,14 @@ class BM25Retriever:
 
         return float(score)
 
-    def get_scores(self, question: str) -> List[float]:
+    def get_scores(self, question: str) -> list[float]:
         """Compute BM25 scores for every document in the corpus."""
         query_tokens = self.tokenizer(question)
         if not query_tokens or self.n_docs == 0:
             return [0.0] * self.n_docs
         return [self.score_document(query_tokens, i) for i in range(self.n_docs)]
 
-    def retrieve(self, question: str, top_k: int = 5) -> List[RetrievalResult]:
+    def retrieve(self, question: str, top_k: int = 5) -> list[RetrievalResult]:
         """Return top-k documents ranked by descending BM25 score."""
         _validate_top_k(top_k)
         if top_k == 0 or self.n_docs == 0:
@@ -135,7 +135,8 @@ class BM25Retriever:
 
         scores = self.get_scores(question)
         ranked_indices = [
-            idx for idx in sorted(
+            idx
+            for idx in sorted(
                 range(self.n_docs),
                 key=lambda i: (-scores[i], self.documents[i].doc_id),
             )
@@ -233,7 +234,7 @@ class _CallableEmbeddingAdapter:
         return arr[0] if arr.ndim == 2 else arr
 
 
-EmbeddingInput = Union[EmbeddingBackend, Callable[[Sequence[str]], np.ndarray]]
+EmbeddingInput = EmbeddingBackend | Callable[[Sequence[str]], np.ndarray]
 
 
 class DenseRetriever:
@@ -242,9 +243,9 @@ class DenseRetriever:
     def __init__(
         self,
         corpus: Sequence[DocumentInput],
-        embedding_backend: Optional[EmbeddingInput] = None,
+        embedding_backend: EmbeddingInput | None = None,
     ) -> None:
-        self.documents: List[Document] = normalize_corpus(corpus)
+        self.documents: list[Document] = normalize_corpus(corpus)
         self.n_docs = len(self.documents)
         self._uses_default_tfidf = embedding_backend is None
 
@@ -255,19 +256,19 @@ class DenseRetriever:
         elif callable(embedding_backend):
             self.backend = _CallableEmbeddingAdapter(embedding_backend)
         else:
-            raise TypeError(
-                "embedding_backend must implement EmbeddingBackend or be callable."
-            )
+            raise TypeError("embedding_backend must implement EmbeddingBackend or be callable.")
 
         texts = [doc.full_text for doc in self.documents]
         raw_embeddings = np.asarray(self.backend.encode_documents(texts), dtype=np.float32)
         if raw_embeddings.ndim != 2 or raw_embeddings.shape[0] != self.n_docs:
-            raise ValueError("Embedding backend must return one embedding per document as a 2D array.")
+            raise ValueError(
+                "Embedding backend must return one embedding per document as a 2D array."
+            )
         if not np.isfinite(raw_embeddings).all():
             raise ValueError("Document embeddings must contain only finite values.")
         self.doc_embeddings = _l2_normalize(raw_embeddings)
 
-    def get_scores(self, question: str) -> List[float]:
+    def get_scores(self, question: str) -> list[float]:
         """Compute cosine similarity between the query and all indexed documents."""
         if self.n_docs == 0 or not question or not question.strip():
             return [0.0] * self.n_docs
@@ -293,7 +294,7 @@ class DenseRetriever:
         scores = self.doc_embeddings @ query_vec
         return [float(s) for s in scores]
 
-    def retrieve(self, question: str, top_k: int = 5) -> List[RetrievalResult]:
+    def retrieve(self, question: str, top_k: int = 5) -> list[RetrievalResult]:
         """Return top-k documents ranked by descending cosine similarity."""
         _validate_top_k(top_k)
         if top_k == 0 or self.n_docs == 0 or not question or not question.strip():
@@ -333,9 +334,9 @@ class ReciprocalRankFusion:
     def fuse(
         self,
         ranked_lists: Sequence[Sequence[RetrievalResult]],
-        weights: Optional[Sequence[float]] = None,
-        top_k: Optional[int] = None,
-    ) -> List[RetrievalResult]:
+        weights: Sequence[float] | None = None,
+        top_k: int | None = None,
+    ) -> list[RetrievalResult]:
         """Merge ranked lists via sum(w / (k + rank)) and return fused results."""
         if not ranked_lists:
             return []
@@ -346,19 +347,17 @@ class ReciprocalRankFusion:
         if any(not math.isfinite(weight) or weight < 0.0 for weight in list_weights):
             raise ValueError("RRF weights must be finite and non-negative.")
 
-        rrf_scores: Dict[str, float] = {}
-        best_rank: Dict[str, int] = {}
-        merged: Dict[str, RetrievalResult] = {}
-        sources_seen: Dict[str, List[str]] = {}
+        rrf_scores: dict[str, float] = {}
+        best_rank: dict[str, int] = {}
+        merged: dict[str, RetrievalResult] = {}
+        sources_seen: dict[str, list[str]] = {}
 
         for list_idx, result_list in enumerate(ranked_lists):
             weight = list_weights[list_idx]
             for pos, item in enumerate(result_list, start=1):
                 rank = item.rank if item.rank > 0 else pos
                 doc_id = item.doc_id
-                rrf_scores[doc_id] = rrf_scores.get(doc_id, 0.0) + weight * (
-                    1.0 / (self.k + rank)
-                )
+                rrf_scores[doc_id] = rrf_scores.get(doc_id, 0.0) + weight * (1.0 / (self.k + rank))
                 best_rank[doc_id] = min(best_rank.get(doc_id, rank), rank)
 
                 if doc_id not in merged:
@@ -391,7 +390,7 @@ class ReciprocalRankFusion:
                 return []
             ordered_ids = ordered_ids[:top_k]
 
-        fused: List[RetrievalResult] = []
+        fused: list[RetrievalResult] = []
         for final_rank, doc_id in enumerate(ordered_ids, start=1):
             entry = merged[doc_id]
             entry.score = float(rrf_scores[doc_id])
@@ -411,11 +410,7 @@ def _min_covering_span_score(
     if len(matched_terms) < 2:
         return 1.0 if len(matched_terms) == 1 else 0.0
 
-    positions = [
-        (idx, tok)
-        for idx, tok in enumerate(passage_tokens)
-        if tok in matched_terms
-    ]
+    positions = [(idx, tok) for idx, tok in enumerate(passage_tokens) if tok in matched_terms]
     if len(positions) < len(matched_terms):
         return 0.0
 
@@ -450,8 +445,8 @@ class CrossEncoderReRanker:
 
     def __init__(
         self,
-        corpus: Optional[Sequence[DocumentInput]] = None,
-        scorer: Optional[Callable[[str, str], float]] = None,
+        corpus: Sequence[DocumentInput] | None = None,
+        scorer: Callable[[str, str], float] | None = None,
         coverage_weight: float = 0.40,
         idf_weight: float = 0.35,
         proximity_weight: float = 0.25,
@@ -471,7 +466,7 @@ class CrossEncoderReRanker:
         self,
         question: str,
         passage: str,
-        idf_override: Optional[Dict[str, float]] = None,
+        idf_override: dict[str, float] | None = None,
     ) -> float:
         """Compute cross-encoder relevance score for a (question, passage) pair."""
         if self.scorer is not None:
@@ -511,9 +506,7 @@ class CrossEncoderReRanker:
             content_query = " ".join(query_content)
             content_passage = " ".join(passage_content)
             exact_phrase = (
-                1.0
-                if (raw_query in raw_passage or content_query in content_passage)
-                else 0.0
+                1.0 if (raw_query in raw_passage or content_query in content_passage) else 0.0
             )
 
             query_bigrams = make_bigrams(query_content)
@@ -521,15 +514,12 @@ class CrossEncoderReRanker:
                 make_bigrams(passage_tokens)
             )
             bigram_overlap = (
-                sum(1 for bg in query_bigrams if bg in passage_bigram_set)
-                / len(query_bigrams)
+                sum(1 for bg in query_bigrams if bg in passage_bigram_set) / len(query_bigrams)
                 if query_bigrams
                 else 0.0
             )
             span_score = _min_covering_span_score(passage_tokens, set(matched_terms))
-            proximity = (
-                0.35 * exact_phrase + 0.40 * bigram_overlap + 0.25 * span_score
-            )
+            proximity = 0.35 * exact_phrase + 0.40 * bigram_overlap + 0.25 * span_score
 
         total = (
             self.coverage_weight * coverage
@@ -540,17 +530,17 @@ class CrossEncoderReRanker:
 
     def re_rank(
         self,
-        candidates: Sequence[Union[RetrievalResult, str]],
+        candidates: Sequence[RetrievalResult | str],
         question: str,
-        top_k: Optional[int] = None,
-    ) -> List[RetrievalResult]:
+        top_k: int | None = None,
+    ) -> list[RetrievalResult]:
         """Re-rank candidate passages for the given question."""
         if top_k is not None:
             _validate_top_k(top_k)
         if not candidates:
             return []
 
-        normalized_candidates: List[RetrievalResult] = []
+        normalized_candidates: list[RetrievalResult] = []
         for idx, item in enumerate(candidates):
             if isinstance(item, RetrievalResult):
                 normalized_candidates.append(
@@ -591,11 +581,9 @@ class CrossEncoderReRanker:
             else compute_idf_map(cand.full_text for cand in normalized_candidates)
         )
 
-        scored: List[tuple[float, int, RetrievalResult]] = []
+        scored: list[tuple[float, int, RetrievalResult]] = []
         for orig_idx, cand in enumerate(normalized_candidates):
-            rerank_score = self.score_pair(
-                question, cand.full_text, idf_override=idf_map
-            )
+            rerank_score = self.score_pair(question, cand.full_text, idf_override=idf_map)
             cand.rerank_score = rerank_score
             cand.score = rerank_score
             scored.append((rerank_score, -orig_idx, cand))
@@ -606,7 +594,7 @@ class CrossEncoderReRanker:
                 return []
             scored = scored[:top_k]
 
-        reranked: List[RetrievalResult] = []
+        reranked: list[RetrievalResult] = []
         for rank, (_, _, cand) in enumerate(scored, start=1):
             cand.rank = rank
             reranked.append(cand)
@@ -623,16 +611,14 @@ class AnswerGrounder:
             or not math.isfinite(min_sentence_score)
             or not 0.0 <= min_sentence_score <= 1.0
         ):
-            raise ValueError(
-                "min_sentence_score must be a finite number between 0.0 and 1.0."
-            )
+            raise ValueError("min_sentence_score must be a finite number between 0.0 and 1.0.")
         self.min_sentence_score = float(min_sentence_score)
 
     def _score_sentence(
         self,
         query_terms: Sequence[str],
         sentence: str,
-        idf_map: Dict[str, float],
+        idf_map: dict[str, float],
         passage_boost: float,
     ) -> float:
         sent_tokens = tokenize(sentence)
@@ -655,9 +641,7 @@ class AnswerGrounder:
         q_bigrams = make_bigrams(query_terms)
         s_bigram_set = set(make_bigrams(sent_content)) | set(make_bigrams(sent_tokens))
         bigram_overlap = (
-            sum(1 for bg in q_bigrams if bg in s_bigram_set) / len(q_bigrams)
-            if q_bigrams
-            else 0.0
+            sum(1 for bg in q_bigrams if bg in s_bigram_set) / len(q_bigrams) if q_bigrams else 0.0
         )
 
         lexical_score = 0.45 * coverage + 0.35 * idf_overlap + 0.20 * bigram_overlap
@@ -680,7 +664,7 @@ class AnswerGrounder:
         idf_map = compute_idf_map(p.full_text for p in passages)
         max_passage_score = max((max(p.score, 0.0) for p in passages), default=0.0)
 
-        candidates: List[GroundedSentence] = []
+        candidates: list[GroundedSentence] = []
         seen_sentences: set[str] = set()
 
         for rank_idx, passage in enumerate(passages):
@@ -715,9 +699,7 @@ class AnswerGrounder:
 
         candidates.sort(key=lambda c: (-c.score, c.doc_id, c.sentence))
         selected = candidates[:max_sentences]
-        cited_answer = " ".join(
-            f"{item.sentence} [{item.doc_id}]" for item in selected
-        )
+        cited_answer = " ".join(f"{item.sentence} [{item.doc_id}]" for item in selected)
         groundedness = self.score_groundedness(cited_answer, passages)
         return GroundedAnswer(
             answer=cited_answer,
@@ -745,7 +727,7 @@ class AnswerGrounder:
             for passage in passages
         }
 
-        sentence_citations: List[tuple[str, set[str]]] = []
+        sentence_citations: list[tuple[str, set[str]]] = []
         pending_citations: set[str] = set()
         segments = re.split(r"(\[[^\]]+\])", answer)
         for segment in segments:
@@ -761,12 +743,10 @@ class AnswerGrounder:
                 sentence_citations.append((sentence, pending_citations))
                 pending_citations = set()
 
-        sentence_scores: List[float] = []
+        sentence_scores: list[float] = []
         for sentence, citation_ids in sentence_citations:
             cited_passages = [
-                passage_token_sets[doc_id]
-                for doc_id in citation_ids
-                if doc_id in passage_by_id
+                passage_token_sets[doc_id] for doc_id in citation_ids if doc_id in passage_by_id
             ]
             s_content = extract_content_tokens(sentence)
             if not s_content:
@@ -779,14 +759,11 @@ class AnswerGrounder:
             s_bigrams = make_bigrams(s_content)
             best_support = 0.0
             for p_content_set, p_all_set, p_bigrams in cited_passages:
-                token_cov = (
-                    sum(1 for t in s_unique if t in p_content_set or t in p_all_set)
-                    / len(s_unique)
+                token_cov = sum(1 for t in s_unique if t in p_content_set or t in p_all_set) / len(
+                    s_unique
                 )
                 if s_bigrams:
-                    bg_cov = (
-                        sum(1 for bg in s_bigrams if bg in p_bigrams) / len(s_bigrams)
-                    )
+                    bg_cov = sum(1 for bg in s_bigrams if bg in p_bigrams) / len(s_bigrams)
                     support = 0.70 * token_cov + 0.30 * bg_cov
                 else:
                     support = token_cov

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Callable, Dict, Optional, Sequence
+from collections.abc import Callable, Sequence
 
 from config import RAGPipelineConfig, RetrievalMode
 from src.models import (
@@ -24,9 +24,9 @@ class RAGPipeline:
     def __init__(
         self,
         corpus: Sequence[DocumentInput],
-        config: Optional[RAGPipelineConfig] = None,
-        embedding_backend: Optional[EmbeddingInput] = None,
-        cross_encoder_scorer: Optional[Callable[[str, str], float]] = None,
+        config: RAGPipelineConfig | None = None,
+        embedding_backend: EmbeddingInput | None = None,
+        cross_encoder_scorer: Callable[[str, str], float] | None = None,
     ) -> None:
         self.config = config or RAGPipelineConfig()
         self.documents = normalize_corpus(corpus)
@@ -50,10 +50,10 @@ class RAGPipeline:
     def retrieve(
         self,
         question: str,
-        top_k: Optional[int] = None,
-        mode: Optional[RetrievalMode] = None,
-        rerank: Optional[bool] = None,
-        timings: Optional[Dict[str, float]] = None,
+        top_k: int | None = None,
+        mode: RetrievalMode | None = None,
+        rerank: bool | None = None,
+        timings: dict[str, float] | None = None,
     ) -> list[RetrievalResult]:
         """Retrieve ranked passages using bm25, dense, or hybrid (RRF + optional re-rank)."""
         k = self.config.top_k if top_k is None else top_k
@@ -77,11 +77,7 @@ class RAGPipeline:
             bm25_hits = self.bm25_retriever.retrieve(question, top_k=pool_size)
             dense_hits = self.dense_retriever.retrieve(question, top_k=pool_size)
             candidates = self.rrf.fuse([bm25_hits, dense_hits])
-            should_rerank = (
-                self.config.use_cross_encoder_re_ranker
-                if rerank is None
-                else rerank
-            )
+            should_rerank = self.config.use_cross_encoder_re_ranker if rerank is None else rerank
         else:
             raise ValueError(
                 f"Unsupported retrieval mode {active_mode!r}. Expected 'hybrid', 'bm25', or 'dense'."
@@ -103,13 +99,13 @@ class RAGPipeline:
     def run(
         self,
         question: str,
-        top_k: Optional[int] = None,
-        mode: Optional[RetrievalMode] = None,
-        rerank: Optional[bool] = None,
+        top_k: int | None = None,
+        mode: RetrievalMode | None = None,
+        rerank: bool | None = None,
     ) -> PipelineResult:
         """Run retrieval and citation-grounded answer extraction for a question."""
         active_mode = mode or self.config.mode
-        timings: Dict[str, float] = {}
+        timings: dict[str, float] = {}
         start = time.perf_counter()
         results = self.retrieve(
             question=question,
@@ -119,9 +115,7 @@ class RAGPipeline:
             timings=timings,
         )
         timings.setdefault("rerank_ms", 0.0)
-        timings["retrieval_ms"] = (
-            (time.perf_counter() - start) * 1000.0 - timings["rerank_ms"]
-        )
+        timings["retrieval_ms"] = (time.perf_counter() - start) * 1000.0 - timings["rerank_ms"]
         ground_start = time.perf_counter()
         grounded = self.answer_grounder.ground(
             question=question,

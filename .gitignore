@@ -4,3 +4,8 @@ __pycache__/
 .venv/
 .DS_Store
 outputs/
+.coverage
+coverage.xml
+*.egg-info/
+.mypy_cache/
+.ruff_cache/

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence
 
 from config import RAGPipelineConfig
 from src.pipeline import RAGPipeline
@@ -71,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def exit_code_for(result: PipelineResult, min_groundedness: Optional[float]) -> int:
+def exit_code_for(result: PipelineResult, min_groundedness: float | None) -> int:
     """Map a pipeline result to a process exit code under a groundedness gate.
 
     Returns 0 when no threshold is given or the answer meets it, and 1 when the
@@ -83,8 +84,7 @@ def exit_code_for(result: PipelineResult, min_groundedness: Optional[float]) -> 
         return 0
     if not math.isfinite(min_groundedness) or not 0.0 <= min_groundedness <= 1.0:
         raise ValueError(
-            "min_groundedness must be a finite value in [0, 1]; "
-            f"got {min_groundedness!r}"
+            f"min_groundedness must be a finite value in [0, 1]; got {min_groundedness!r}"
         )
     return 1 if result.grounded.groundedness_score < min_groundedness else 0
 
@@ -130,14 +130,14 @@ def format_report(output: PipelineResult) -> str:
         f"({len(output.grounded.citations)} citations)"
     )
     if output.trace:
-        lines.append(
-            "Trace: "
-            + " · ".join(f"{k} {v:.1f}ms" for k, v in output.trace.items())
-        )
+        lines.append("Trace: " + " · ".join(f"{k} {v:.1f}ms" for k, v in output.trace.items()))
     return "\n".join(lines)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+logger = logging.getLogger("rag_pipeline")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Execute the RAG pipeline CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)

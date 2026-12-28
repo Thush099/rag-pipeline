@@ -77,8 +77,16 @@ def test_bm25_relevance_and_length_normalization() -> None:
 
 def test_dense_retriever_tfidf_cosine_and_l2_normalization() -> None:
     corpus = [
-        {"id": "d1", "title": "RRF", "text": "Reciprocal Rank Fusion combines ranked retrieval lists."},
-        {"id": "d2", "title": "HNSW", "text": "Hierarchical navigable small world graphs index vectors."},
+        {
+            "id": "d1",
+            "title": "RRF",
+            "text": "Reciprocal Rank Fusion combines ranked retrieval lists.",
+        },
+        {
+            "id": "d2",
+            "title": "HNSW",
+            "text": "Hierarchical navigable small world graphs index vectors.",
+        },
         {"id": "d3", "title": "Chunking", "text": "Sliding window chunking keeps context overlap."},
     ]
     retriever = DenseRetriever(corpus)

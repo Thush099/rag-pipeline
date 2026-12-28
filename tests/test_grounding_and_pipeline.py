@@ -1,9 +1,9 @@
 """Tests for AnswerGrounder, RAGPipeline, edge cases, and CLI execution."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -178,17 +178,19 @@ def test_load_corpus_malformed_json_reports_descriptive_error(tmp_path) -> None:
 
 
 def test_cli_smoke_run_and_json_output(capsys: pytest.CaptureFixture[str]) -> None:
-    exit_code = cli_main([
-        "--corpus",
-        str(SAMPLE_CORPUS),
-        "--question",
-        "How does Reciprocal Rank Fusion improve hybrid RAG?",
-        "--mode",
-        "hybrid",
-        "--top-k",
-        "3",
-        "--json",
-    ])
+    exit_code = cli_main(
+        [
+            "--corpus",
+            str(SAMPLE_CORPUS),
+            "--question",
+            "How does Reciprocal Rank Fusion improve hybrid RAG?",
+            "--mode",
+            "hybrid",
+            "--top-k",
+            "3",
+            "--json",
+        ]
+    )
     assert exit_code == 0
     captured = capsys.readouterr()
     payload = json.loads(captured.out)

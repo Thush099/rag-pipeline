@@ -2,23 +2,82 @@
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import asdict, dataclass, field
 import json
 import math
-from pathlib import Path
 import re
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
 
-STOPWORDS = frozenset({
-    "a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "can",
-    "could", "did", "do", "does", "for", "from", "had", "has", "have", "how",
-    "in", "into", "is", "it", "its", "may", "might", "more", "most", "no",
-    "not", "of", "on", "or", "our", "should", "such", "than", "that", "the",
-    "their", "them", "then", "there", "these", "they", "this", "those", "to",
-    "was", "we", "were", "what", "when", "where", "which", "who", "whom",
-    "why", "will", "with", "would",
-})
+STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "been",
+        "being",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "how",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "may",
+        "might",
+        "more",
+        "most",
+        "no",
+        "not",
+        "of",
+        "on",
+        "or",
+        "our",
+        "should",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "to",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "would",
+    }
+)
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 _ABBREVIATION_RE = re.compile(
@@ -35,14 +94,14 @@ class Document:
     doc_id: str
     title: str
     text: str
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     @property
     def full_text(self) -> str:
         """Return title combined with body text for indexing and scoring."""
         return f"{self.title}. {self.text}".strip() if self.title else self.text
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize document to a plain dictionary."""
         return {
             "id": self.doc_id,
@@ -52,7 +111,7 @@ class Document:
         }
 
 
-DocumentInput = Union[Document, Mapping[str, Any], str]
+DocumentInput = Document | Mapping[str, Any] | str
 
 
 @dataclass
@@ -65,17 +124,17 @@ class RetrievalResult:
     score: float
     rank: int = 0
     source: str = ""
-    bm25_score: Optional[float] = None
-    dense_score: Optional[float] = None
-    rrf_score: Optional[float] = None
-    rerank_score: Optional[float] = None
+    bm25_score: float | None = None
+    dense_score: float | None = None
+    rrf_score: float | None = None
+    rerank_score: float | None = None
 
     @property
     def full_text(self) -> str:
         """Return title combined with body text."""
         return f"{self.title}. {self.text}".strip() if self.title else self.text
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize retrieval result to a plain dictionary."""
         return asdict(self)
 
@@ -89,7 +148,7 @@ class GroundedSentence:
     title: str
     score: float
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize grounded sentence to a plain dictionary."""
         return asdict(self)
 
@@ -99,10 +158,10 @@ class GroundedAnswer:
     """Extractive answer with inline [doc_id] citations and groundedness score."""
 
     answer: str
-    citations: List[GroundedSentence]
+    citations: list[GroundedSentence]
     groundedness_score: float
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize grounded answer to a plain dictionary."""
         return {
             "answer": self.answer,
@@ -117,11 +176,11 @@ class PipelineResult:
 
     question: str
     mode: str
-    results: List[RetrievalResult]
+    results: list[RetrievalResult]
     grounded: GroundedAnswer
-    trace: Dict[str, float] = field(default_factory=dict)
+    trace: dict[str, float] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize full pipeline result to a JSON-compatible dictionary."""
         return {
             "question": self.question,
@@ -132,26 +191,26 @@ class PipelineResult:
         }
 
 
-def tokenize(text: str) -> List[str]:
+def tokenize(text: str) -> list[str]:
     """Lowercase and split text into alphanumeric tokens."""
     if not text:
         return []
     return _TOKEN_RE.findall(text.lower())
 
 
-def extract_content_tokens(text: str) -> List[str]:
+def extract_content_tokens(text: str) -> list[str]:
     """Return non-stopword alphanumeric tokens; fall back to all tokens if empty."""
     tokens = tokenize(text)
     content = [tok for tok in tokens if tok not in STOPWORDS]
     return content if content else tokens
 
 
-def make_bigrams(tokens: Sequence[str]) -> List[Tuple[str, str]]:
+def make_bigrams(tokens: Sequence[str]) -> list[tuple[str, str]]:
     """Return ordered adjacent token pairs."""
     return [(tokens[i], tokens[i + 1]) for i in range(len(tokens) - 1)]
 
 
-def split_sentences(text: str) -> List[str]:
+def split_sentences(text: str) -> list[str]:
     """Split text into sentences while preserving decimals and common abbreviations."""
     cleaned = " ".join(text.strip().split())
     if not cleaned:
@@ -171,7 +230,7 @@ def split_sentences(text: str) -> List[str]:
     ]
 
 
-def compute_idf_map(texts: Iterable[str]) -> Dict[str, float]:
+def compute_idf_map(texts: Iterable[str]) -> dict[str, float]:
     """Compute smoothed Robertson-Sparck Jones IDF weights across a text collection."""
     doc_freqs: Counter[str] = Counter()
     n_docs = 0
@@ -183,14 +242,13 @@ def compute_idf_map(texts: Iterable[str]) -> Dict[str, float]:
         return {}
 
     return {
-        term: math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
-        for term, df in doc_freqs.items()
+        term: math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5)) for term, df in doc_freqs.items()
     }
 
 
-def normalize_corpus(corpus: Sequence[DocumentInput]) -> List[Document]:
+def normalize_corpus(corpus: Sequence[DocumentInput]) -> list[Document]:
     """Normalize heterogeneous corpus inputs (Document, dict, or str) into Documents."""
-    normalized: List[Document] = []
+    normalized: list[Document] = []
     for idx, item in enumerate(corpus):
         if isinstance(item, Document):
             normalized.append(item)
@@ -200,12 +258,8 @@ def normalize_corpus(corpus: Sequence[DocumentInput]) -> List[Document]:
             doc_id = str(item.get("id") or item.get("doc_id") or f"doc-{idx}")
             title = str(item.get("title") or "")
             text = str(item.get("text") or "")
-            metadata = {
-                k: v for k, v in item.items() if k not in {"id", "doc_id", "title", "text"}
-            }
-            normalized.append(
-                Document(doc_id=doc_id, title=title, text=text, metadata=metadata)
-            )
+            metadata = {k: v for k, v in item.items() if k not in {"id", "doc_id", "title", "text"}}
+            normalized.append(Document(doc_id=doc_id, title=title, text=text, metadata=metadata))
         else:
             raise TypeError(f"Unsupported corpus item type at index {idx}: {type(item)!r}")
     doc_ids = [document.doc_id for document in normalized]
@@ -214,7 +268,7 @@ def normalize_corpus(corpus: Sequence[DocumentInput]) -> List[Document]:
     return normalized
 
 
-def load_corpus(path: Union[str, Path]) -> List[Document]:
+def load_corpus(path: str | Path) -> list[Document]:
     """Load documents from a JSONL or JSON corpus file."""
     corpus_path = Path(path)
     if not corpus_path.exists():
